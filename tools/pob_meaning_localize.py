@@ -40,9 +40,9 @@ PROMPT_PATH = ROOT / "tools" / "prompts" / f"{PROMPT_ID}.md"
 LANGS = yaml.safe_load((ROOT / "config" / "meaning_localize_languages.yaml").read_text(encoding="utf-8"))
 DEFAULT_DEPLOYMENT = base.os.environ.get("POB_LOCALIZE_DEPLOYMENT", "pob-localize-gpt-6-luna")
 
-# USD per 1M tokens for gpt-6-luna (estimate; Flex is half the standard price).
-PRICES = {"flex": {"input": 0.05, "cached": 0.005, "output": 0.25},
-          "default": {"input": 0.10, "cached": 0.01, "output": 0.50}}
+# USD per 1M tokens, Azure list price for gpt-6-luna, Global (Flex is half the standard price).
+PRICES = {"flex": {"input": 0.05, "cached": 0.005, "cache_write": 0.0625, "output": 0.25},
+          "default": {"input": 0.10, "cached": 0.01, "cache_write": 0.125, "output": 0.50}}
 MAX_VERSES = 22
 MAX_CHARS = 60_000
 
@@ -124,18 +124,35 @@ def user_message(label: str, chapter: int, chap_text: str, ctxs: list[dict[str, 
     )
 
 
-def call_model(system: str, user: str, *, deployment: str, effort: str, tier: str) -> dict[str, Any]:
-    endpoint, key = base.azure_credentials()
-    url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={base.API_VERSION}"
+def request_body(system: str, user: str, *, effort: str, tier: str) -> dict[str, Any]:
+    """Every request in a language run sends the same instructions, schema, effort and tier.
+
+    GPT-6 Luna bills a cache write at 1.25x input and a cache read at 0.1x. Left implicit,
+    Azure writes each whole prompt and no later request reads it, because every passage
+    differs. So caching is explicit, with one breakpoint after the instructions (~1.5k
+    tokens per language): they are written once and read back by every later request,
+    and the passage bills at the plain input rate.
+    """
     body: dict[str, Any] = {
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "messages": [
+            {"role": "system", "content": [
+                {"type": "text", "text": system, "prompt_cache_breakpoint": {"mode": "explicit"}}]},
+            {"role": "user", "content": user},
+        ],
+        "prompt_cache_options": {"mode": "explicit"},
         "max_completion_tokens": 64000, "reasoning_effort": effort,
         "response_format": {"type": "json_schema",
                             "json_schema": {"name": "pob_meaning_localize", "strict": True, "schema": OUTPUT_SCHEMA}},
     }
     if tier == "flex":
         body["service_tier"] = "flex"
-    data = json.dumps(body).encode("utf-8")
+    return body
+
+
+def call_model(system: str, user: str, *, deployment: str, effort: str, tier: str) -> dict[str, Any]:
+    endpoint, key = base.azure_credentials()
+    url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={base.API_VERSION}"
+    data = json.dumps(request_body(system, user, effort=effort, tier=tier)).encode("utf-8")
     delay = 10.0
     for attempt in range(8):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "api-key": key})
@@ -161,9 +178,12 @@ def call_model(system: str, user: str, *, deployment: str, effort: str, tier: st
 def cost(usage: dict[str, Any], tier: str) -> float:
     p = PRICES["flex" if tier == "flex" else "default"]
     prompt = int(usage.get("prompt_tokens") or 0)
-    cached = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
+    details = usage.get("prompt_tokens_details") or {}
+    cached = int(details.get("cached_tokens") or 0)
+    written = int(details.get("cache_write_tokens") or 0)
+    plain = max(0, prompt - cached - written)
     out = int(usage.get("completion_tokens") or 0)
-    return ((prompt - cached) * p["input"] + cached * p["cached"] + out * p["output"]) / 1e6
+    return (plain * p["input"] + cached * p["cached"] + written * p["cache_write"] + out * p["output"]) / 1e6
 
 
 def meaning_first_books() -> list[str]:

@@ -360,11 +360,22 @@ def azure_credentials() -> tuple[str, str]:
         return os.environ["POB_AOAI_ENDPOINT"].rstrip("/"), os.environ["POB_AOAI_KEY"]
 
 
-def call_model(system: str, user: str, *, deployment: str, effort: str, tier: str) -> dict[str, Any]:
-    endpoint, key = azure_credentials()
-    url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={API_VERSION}"
+def request_body(system: str, user: str, *, effort: str, tier: str) -> dict[str, Any]:
+    """Every request in a run sends the same instructions, schema, effort and tier.
+
+    GPT-6.1 Sol bills a cache write at 1.25x the input price and a cache read at 0.05x. Left implicit,
+    Azure writes each whole prompt and no later request reads it, because every passage
+    differs. So caching is explicit, with one breakpoint after the instructions: they
+    are written once and read back by every later request, and the passage bills at the
+    plain input rate. A prefix shorter than 1,024 tokens is simply not cached.
+    """
     body: dict[str, Any] = {
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "messages": [
+            {"role": "system", "content": [
+                {"type": "text", "text": system, "prompt_cache_breakpoint": {"mode": "explicit"}}]},
+            {"role": "user", "content": user},
+        ],
+        "prompt_cache_options": {"mode": "explicit"},
         "max_completion_tokens": 64000,
         "reasoning_effort": effort,
         "response_format": {
@@ -374,7 +385,13 @@ def call_model(system: str, user: str, *, deployment: str, effort: str, tier: st
     }
     if tier == "flex":
         body["service_tier"] = "flex"
-    data = json.dumps(body).encode("utf-8")
+    return body
+
+
+def call_model(system: str, user: str, *, deployment: str, effort: str, tier: str) -> dict[str, Any]:
+    endpoint, key = azure_credentials()
+    url = f"{endpoint}/openai/deployments/{deployment}/chat/completions?api-version={API_VERSION}"
+    data = json.dumps(request_body(system, user, effort=effort, tier=tier)).encode("utf-8")
     delay = 10.0
     for attempt in range(8):
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", "api-key": key})

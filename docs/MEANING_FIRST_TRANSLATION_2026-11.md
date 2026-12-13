@@ -60,6 +60,12 @@ canon, and the setting the first hearers shared.
   Its SHA-256 is recorded in every verse's `meaning_pass` block.
 - **Tool:** [`tools/pob_meaning_pass.py`](../tools/pob_meaning_pass.py)
   (`translate`, `report`, `export`, `import`, `apply`).
+- **Prompt caching (since 2026-12-13):** requests use explicit caching with one
+  breakpoint after the instructions. The ~2.3k instruction tokens are written
+  once and read back by every later request at 0.05x the input price; each
+  passage bills at the plain rate. Before this, Azure's implicit caching wrote
+  each whole prompt at 1.25x and read none back: the Nov 9 run paid $127.55 in
+  cache writes.
 - **Second model for refused verses:** Claude Opus 5.5 translated the verses
   Azure would not process, from request bundles that `export` writes with the
   same user message the Azure path sends. `import` validated the answers.

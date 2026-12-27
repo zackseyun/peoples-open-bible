@@ -7,7 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import build_normalized_deuterocanon_corpus as corpus
+import build_wisdom_reader_corpus as corpus
 
 
 class WisdomOverlap(unittest.TestCase):

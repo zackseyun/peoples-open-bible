@@ -5,6 +5,8 @@ The raw adjudicated corpus remains untouched for audit. The translation layer pr
 
 ## WIS
 
+Rebuild with `python tools/build_wisdom_reader_corpus.py`. This applies the Wisdom corrections after the historical normalization used by Esdras.
+
 - Raw verses: **472**
 - Normalized verses: **437**
 - Dropped contaminated / duplicate refs: **35**

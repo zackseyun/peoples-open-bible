@@ -33,3 +33,18 @@ class ChurchOrderBoundaries(unittest.TestCase):
                         self.assertNotIn("Go to the Chronological List", reading)
                     if slug == "apostolic_church_order" and n == 20:
                         self.assertIn("For it is written, 6 By the mouth", reading)
+
+    def test_didascalia_projection_is_exact_and_has_no_other_effect(self):
+        import copy
+        from tools import repentance_reassessment as policy
+        path = orders.TRANSLATION_ROOT / "didascalia_apostolorum" / "021.yaml"
+        current = yaml.safe_load(path.read_bytes())
+        historical = policy.historical_view(path, copy.deepcopy(current))
+        for section, key in (("source", "text"), ("source", "english_witness"), ("translation", "text")):
+            self.assertIn("[Mt 28.1,\n9 (cf. Jn 20.1,", historical[section][key])
+            historical[section][key] = historical[section][key].replace("[Mt 28.1,\n9", "[Mt 28.1, 9")
+            changed = copy.deepcopy(current)
+            changed[section][key] += " "
+            with self.assertRaises(ValueError):
+                policy.historical_view(path, changed)
+        self.assertEqual(historical, current)

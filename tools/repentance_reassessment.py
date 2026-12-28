@@ -118,6 +118,26 @@ def historical_view(path, doc):
     replacing obsolete annotations or provenance in the projected view.
     """
     name = Path(path).resolve().relative_to(ROOT).as_posix()
+    if name == 'translation/extra_canonical/didascalia_apostolorum/021.yaml':
+        # One soft line break in a Matthew citation makes the chapter compiler
+        # discard everything before a spurious verse 9. Pin both entire records
+        # and reverse that one layout change for the earlier terminology audit.
+        before = '6367b765a984eeeaa2552a36cdd8423689a357d5cb4acfce87e71d375e6088be'
+        after = '3007e916d72d44d141f825a114327b8218d968c97c04b48a92b65770983078a9'
+        if prior.digest(doc) == before:
+            return doc
+        if prior.digest(doc) != after:
+            raise ValueError('Didascalia 21 differs from the exact line-wrap repair')
+        historical = copy.deepcopy(doc)
+        marker = '[Mt 28.1, 9 (cf. Jn 20.1,'
+        for group, key in (('source', 'text'), ('source', 'english_witness'), ('translation', 'text')):
+            text = historical[group][key]
+            if text.count(marker) != 1:
+                raise ValueError('Expected a single Matthew citation in Didascalia 21')
+            historical[group][key] = text.replace(marker, '[Mt 28.1,\n9 (cf. Jn 20.1,')
+        if prior.digest(historical) != before:
+            raise ValueError('Didascalia 21 does not reproduce the reviewed record')
+        return historical
     followups = {
         HERMAS_SECOND_MANDATE: (HERMAS_SECOND_MANDATE_FOLLOWUP, HERMAS_SECOND_MANDATE_FOLLOWUP_SHA256),
         HERMAS_SHEPHERD_INTRODUCTION: (HERMAS_SHEPHERD_INTRODUCTION_FOLLOWUP, HERMAS_SHEPHERD_INTRODUCTION_FOLLOWUP_SHA256),

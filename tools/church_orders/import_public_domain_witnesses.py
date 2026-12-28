@@ -151,7 +151,16 @@ def parse_didascalia(raw: str) -> list[dict[str, Any]]:
     start = text.find("CHAPTER I")
     if start < 0:
         raise ValueError("Didascalia chapter I not found")
+    # The mirror follows the final Amen with site navigation and an advert.
+    # Require the attested boundary rather than trimming at an arbitrary Amen.
+    end = "generations and ages.\n\nAmen."
+    boundary = end + "\n\nGo to the Chronological List of all Early Christian Writings"
     text = text[start:]
+    if text.count(boundary) != 1:
+        raise ValueError("Review the Didascalia ending before reimporting")
+    text = text[:text.index(boundary) + len(end)]
+    # A soft wrap in the Matthew citation otherwise becomes a false verse 9.
+    text = text.replace("[Mt 28.1,\n9 (cf. Jn 20.1,", "[Mt 28.1, 9 (cf. Jn 20.1,")
     pattern = re.compile(r"(?m)^CHAPTER (?P<roman>[IVXLCDM]+)(?:\s+\(p\.\s*\d+\))?\s*$")
     matches = list(pattern.finditer(text))
     sections: list[dict[str, Any]] = []
@@ -222,6 +231,8 @@ def english_only_tattam(raw: str) -> str:
 
 def parse_church_order(raw: str) -> list[dict[str, Any]]:
     text = english_only_tattam(raw)
+    # This in-line reference belongs with the introduction, not a verse 6.
+    text = text.replace("For it is written,\n6 By the mouth", "For it is written, 6 By the mouth")
     first_two = re.search(r"(?m)^\s*2\.\s", text)
     if not first_two:
         raise ValueError("Apostolic Church Order section 2 not found")

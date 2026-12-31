@@ -5,11 +5,18 @@ The raw adjudicated corpus remains untouched for audit. The translation layer pr
 
 ## WIS
 
-- Raw verses: **472**
-- Normalized verses: **442**
-- Dropped contaminated / duplicate refs: **30**
-- Chapter counts after normalization: `{1: 16, 2: 24, 3: 19, 4: 21, 5: 23, 6: 25, 7: 30, 8: 21, 9: 19, 10: 21, 11: 26, 12: 27, 13: 19, 14: 31, 15: 19, 16: 29, 17: 25, 18: 25, 19: 22}`
+Rebuild with `python tools/build_wisdom_reader_corpus.py`. This applies the Wisdom corrections after the historical normalization used by Esdras.
 
+- Raw verses: **472**
+- Normalized verses: **437**
+- Dropped contaminated / duplicate refs: **35**
+- Chapter counts after normalization: `{1: 16, 2: 24, 3: 19, 4: 20, 5: 23, 6: 25, 7: 30, 8: 21, 9: 19, 10: 21, 11: 26, 12: 27, 13: 19, 14: 31, 15: 19, 16: 29, 17: 21, 18: 25, 19: 22}`
+
+  - WIS 4:21 — unpaged overlap with WIS 5:1
+  - WIS 17:26 — unpaged overlap with WIS 16:26
+  - WIS 17:27 — unpaged overlap with WIS 16:27
+  - WIS 17:28 — unpaged overlap with WIS 16:28
+  - WIS 17:29 — unpaged overlap with WIS 16:29
   - WIS 19:23 — adjacent Sirach contamination beyond canonical Wisdom 19:22
   - WIS 19:24 — adjacent Sirach contamination beyond canonical Wisdom 19:22
   - WIS 19:25 — adjacent Sirach contamination beyond canonical Wisdom 19:22

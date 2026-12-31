@@ -19,6 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch the reviewed source baselines
         run: |
+          git fetch --no-tags --depth=1 origin 0b6e9ad9a7920d9d22242c52a25dd8e5b3a7b64d
           git fetch --no-tags --depth=1 origin dab81e375f0ba3b6f0d269543755f21b33c29704
           git fetch --no-tags --depth=1 origin c083d5b872d1bb70c79f065cf0007cb97ffceb97
           git fetch --no-tags --depth=1 origin 8ad14030bcedcdc533a74724afcdd672bdbf89ed
@@ -258,6 +259,7 @@ jobs:
           python -m tools.textual_restoration.replay_historical_tests esdras6_partition
           python -m tools.textual_restoration.replay_1esdras7_word
           python -m unittest discover -s tests -p 'test_1esdras7_word_live.py'
+          python -m unittest discover -s tests -p 'test_wisdom_normalization.py'
           python -m unittest discover -s tests -p 'test_1esdras7_replay.py'
           python -m unittest discover -s tests -p 'test_chronicles22_2_reader_live.py'
           python -m unittest discover -s tests -p 'test_kings2_8_10_reader_application_live.py'
@@ -284,6 +286,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_uxlc_pointing_triage.py'
           python -m unittest discover -s tests -p 'test_judges20_48_application.py'
           python -m unittest discover -s tests -p 'test_jude15_variant_disclosure.py'
+          python -m unittest discover -s tests -p 'test_joseph_fill_duplicates.py'
           python -m unittest discover -s tests -p 'test_samaritan_parallel_blocks.py'
           python -m unittest discover -s tests -p 'test_samaritan_editorial_audit.py'
           python -m unittest discover -s tests -p 'test_samaritan_feature_layers.py'
@@ -306,6 +309,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_deut32_ohb_review.py'
           python -m unittest discover -s tests -p 'test_psalm100_3_disclosure.py'
           python -m unittest discover -s tests -p 'test_psalm151_4_disclosure.py'
+          python -m unittest discover -s tests -p 'test_church_order_boundaries.py'
           python -m unittest discover -s tests -p 'test_exodus20_21_alignment.py'
           python -m unittest discover -s tests -p 'test_exodus20_21_disclosure.py'
           python -m unittest discover -s tests -p 'test_exodus18_24_25_disclosure.py'

@@ -11,6 +11,13 @@
 # Runs on GitHub-hosted runners (free for this public repo) with the
 # cartha-ci-open-bible AWS role over OIDC (CarthaCdkService
 # docs/CI_MIGRATION.md). The role's trust policy is pinned to main.
+#
+# Off AWS: set the repository variable POB_PUBLISH_VIA=aks. The workflow then
+# only validates. The publisher runs hourly on AKS (cob-publisher publishes any
+# commit not yet in the manifest), and so does the website check
+# (website-deploy-if-changed with pob_check rebuilds cartha.website when the
+# CDN manifest moves), so a push is live within about two hours instead of
+# minutes. Unset or lambda: the Lambdas are invoked as before.
 name: Publish POB CDN
 
 on:
@@ -40,6 +47,7 @@ env:
   AWS_REGION: us-west-2
   LAMBDA_NAME: cartha-cob-publisher
   CDN_MANIFEST_URL: https://bible.cartha.com/manifest.json
+  PUBLISH_VIA: ${{ vars.POB_PUBLISH_VIA || 'lambda' }}
 
 jobs:
   publish:
@@ -63,12 +71,14 @@ jobs:
           python3 tools/validate_reader_corpus.py --quiet --malformed-yaml error
 
       - name: Configure AWS credentials (OIDC)
+        if: env.PUBLISH_VIA != 'aks'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::320447260467:role/cartha-ci-open-bible
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Invoke publisher Lambda (async)
+        if: env.PUBLISH_VIA != 'aks'
         run: |
           set -euo pipefail
           aws lambda invoke --region "$AWS_REGION" --function-name "$LAMBDA_NAME" \
@@ -77,7 +87,15 @@ jobs:
           cat publish-response.json
 
       - name: Wait for the CDN manifest, then request the website rebuild
+        if: env.PUBLISH_VIA != 'aks'
         env:
           TARGET_SHA: ${{ github.sha }}
           POB_SKIP_WEBSITE_SYNC: ${{ inputs.skip_website_sync == true && '1' || '0' }}
         run: scripts/trigger_website_pob_sync.sh
+
+      - name: Leave the publish to the hourly jobs on AKS
+        if: env.PUBLISH_VIA == 'aks'
+        run: |
+          echo "POB_PUBLISH_VIA=aks: cob-publisher on AKS publishes ${GITHUB_SHA} at its next hourly run;"
+          echo "the hourly website check then rebuilds cartha.website from the new manifest."
+          echo "Live manifest now: $(curl -fsS "$CDN_MANIFEST_URL" | python3 -c 'import json,sys; m=json.load(sys.stdin); print(m.get("commit_sha") or m.get("version"))' || echo unavailable)"

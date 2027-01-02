@@ -8,6 +8,15 @@
 # on GitHub-hosted runners (free for this public repo) with the
 # cartha-ci-open-bible AWS role over OIDC; the schedule matches the old
 # EventBridge cron (09:37 UTC daily).
+#
+# Off AWS: set the repository variable SUMMARY_CACHE_VIA=gateway. The job then
+# holds no AWS credentials. It reaches the table through the Cartha DynamoDB
+# gateway's keyed door (secrets DDB_GATEWAY_KEY_ID and DDB_GATEWAY_KEY_SECRET,
+# a key scoped to BibleSummaryCache-alpha; CarthaCdkService
+# infra/azure/aks-prod/DYNAMODB.md, "Callers outside the cluster"), and Vertex
+# with the service-account JSON in the secret VERTEX_SA_JSON. The variable
+# DDB_GATEWAY_URL overrides https://dynamodb.cartha.ai. Unset or aws: the
+# cartha-ci-open-bible role over OIDC, as before.
 name: Regenerate BibleSummaryCache
 
 on:
@@ -36,6 +45,7 @@ env:
   AWS_REGION: us-west-2
   PREWARM_SECRET_IDS: /cartha/openclaw/gemini_api_key_2
   VERTEX_SECRET_ID: /cartha/vertex/gemini-sa-3
+  VIA: ${{ vars.SUMMARY_CACHE_VIA || 'aws' }}
 
 jobs:
   regen:
@@ -55,10 +65,32 @@ jobs:
           python3 -m pip install boto3 pyyaml google-auth requests
 
       - name: Configure AWS credentials (OIDC)
+        if: env.VIA != 'gateway'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: arn:aws:iam::320447260467:role/cartha-ci-open-bible
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Credentials for the DynamoDB gateway and Vertex
+        if: env.VIA == 'gateway'
+        env:
+          KEY_ID: ${{ secrets.DDB_GATEWAY_KEY_ID }}
+          KEY_SECRET: ${{ secrets.DDB_GATEWAY_KEY_SECRET }}
+          VERTEX_SA_JSON: ${{ secrets.VERTEX_SA_JSON }}
+          ENDPOINT: ${{ vars.DDB_GATEWAY_URL || 'https://dynamodb.cartha.ai' }}
+        run: |
+          set -euo pipefail
+          for v in KEY_ID KEY_SECRET VERTEX_SA_JSON; do
+            if [ -z "${!v}" ]; then echo "::error::SUMMARY_CACHE_VIA=gateway needs the secret behind $v"; exit 1; fi
+          done
+          umask 077
+          printf '%s' "$VERTEX_SA_JSON" > "$RUNNER_TEMP/vertex-sa.json"
+          {
+            echo "AWS_ACCESS_KEY_ID=$KEY_ID"
+            echo "AWS_SECRET_ACCESS_KEY=$KEY_SECRET"
+            echo "AWS_ENDPOINT_URL_DYNAMODB=$ENDPOINT"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/vertex-sa.json"
+          } >> "$GITHUB_ENV"
 
       - name: Count gaps (dry run)
         run: |
@@ -67,8 +99,12 @@ jobs:
       - name: Fill missing summaries
         if: ${{ (inputs.dry_run || 'false') != 'true' }}
         run: |
+          # Through the gateway, Vertex signs in with GOOGLE_APPLICATION_CREDENTIALS
+          # (the script's Application Default Credentials path).
+          vertex=()
+          if [ "$VIA" != gateway ]; then vertex=(--vertex-secret-id "$VERTEX_SECRET_ID"); fi
           python3 tools/gemini_summary_prewarm.py \
             --backend vertex \
             --workers "${{ inputs.workers || '10' }}" \
             --secret-ids "$PREWARM_SECRET_IDS" \
-            --vertex-secret-id "$VERTEX_SECRET_ID"
+            "${vertex[@]}"

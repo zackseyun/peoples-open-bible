@@ -1,3 +1,11 @@
+> **POB publication path superseded.** The original CodeBuild deployment
+> table below is historical, not an instruction to recreate a webhook.
+> `.github/workflows/publish-pob.yml` uses the live AKS producer and verifies
+> its two public readers without invoking either Lambda. See
+> [the current publication contract](../.github/workflows/README.md).
+> Do not run an archived buildspec as a failover publisher. Other workloads
+> have independent disposition and authorization gates.
+
 # CodeBuild operations for People's Open Bible
 
 GitHub Actions are disabled for this repository. The operational jobs now run in AWS CodeBuild so GitHub runner minutes stay out of the critical path.

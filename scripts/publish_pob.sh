@@ -1,35 +1,23 @@
 #!/usr/bin/env bash
+# Compatibility entry point. Approved main is picked up by Azure automatically.
+# No cloud credentials, no request to overwrite the public corpus.
 set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-LAMBDA_NAME="${LAMBDA_NAME:-cartha-cob-publisher}"
-LOG="${LOG:-/tmp/pob-publish.log}"
-RESP="${RESP:-/tmp/pob-publish-response.json}"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-
-echo "[publish] forcing ${LAMBDA_NAME} at $(date -u +%FT%TZ)" >> "$LOG"
-
-if [[ "${POB_SKIP_READER_VALIDATION:-0}" != "1" ]]; then
-  echo "[publish] validating reader corpus before Lambda invoke" | tee -a "$LOG"
-  "$PYTHON_BIN" "$REPO_ROOT/tools/extra_texts/validate_catalog.py" --all 2>&1 | tee -a "$LOG"
-  "$PYTHON_BIN" "$REPO_ROOT/tools/lint_psalm_numbering.py" --strict 2>&1 | tee -a "$LOG"
-  "$PYTHON_BIN" "$REPO_ROOT/tools/validate_reader_corpus.py" --quiet --malformed-yaml warn 2>&1 | tee -a "$LOG"
-fi
-
-aws lambda invoke \
-  --function-name "$LAMBDA_NAME" \
-  --cli-binary-format raw-in-base64-out \
-  --payload '{"force":true}' \
-  --cli-read-timeout 300 \
-  --region us-west-2 \
-  "$RESP" >> "$LOG" 2>&1
-
-if [[ -f "$RESP" ]]; then
-  echo "[publish] response: $(tr '\n' ' ' < "$RESP")" >> "$LOG"
-fi
-
-if [[ "${POB_SKIP_WEBSITE_SYNC:-0}" != "1" ]]; then
-  echo "[publish] triggering website POB bundle sync" | tee -a "$LOG"
-  "$SCRIPT_DIR/trigger_website_pob_sync.sh" 2>&1 | tee -a "$LOG"
-fi
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$HERE"
+case "${POB_SKIP_WEBSITE_SYNC:-0}" in
+  0) args=() ;;
+  1) args=(--reader-only) ;;
+  *) echo "Use 0 or 1 for the website verification setting." >&2; exit 2 ;;
+esac
+revision="${TARGET_SHA:-$(git rev-parse HEAD)}"
+[[ "$revision" =~ ^[a-f0-9]{40}$ ]] || { echo "Expected a full Git SHA." >&2; exit 2; }
+allowlist=()
+while (( $# )); do
+  case "$1" in
+    --timeout|--interval)
+      [[ $# -gt 1 && "$2" =~ ^[0-9]{1,4}$ ]] || exit 2
+      allowlist+=("$1" "$2"); shift 2 ;;
+    *) echo "Only --timeout and --interval are accepted." >&2; exit 2 ;;
+  esac
+done
+exec python3 -B tools/verify_azure_reader_receipt.py --revision "$revision" ${args[@]+"${args[@]}"} ${allowlist[@]+"${allowlist[@]}"}
